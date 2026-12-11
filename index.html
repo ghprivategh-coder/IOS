@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bewegung">
+<meta name="theme-color" content="#0e0f12">
+<title>Bewegungsmelder</title>
+<style>
+:root{color-scheme:dark;--bg:#0e0f12;--panel:#1a1c21;--line:#2a2d34;--ink:#f4f5f7;--mute:#9aa0aa;--acc:#ff453a;--ok:#ffffff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.5 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none}
+main{max-width:720px;margin:0 auto;padding:12px 14px 28px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 2px 10px}
+h1{font-size:22px;line-height:1.1;margin:0;font-weight:700}
+#zahl{color:var(--mute);font-size:14px}
+#buehne{position:relative;width:100%;aspect-ratio:3/4;max-height:62vh;background:#000;border-radius:18px;overflow:hidden}
+@media(orientation:landscape){#buehne{aspect-ratio:4/3}}
+video,#maske{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#maske{image-rendering:pixelated;opacity:.55;pointer-events:none}
+.spiegel{transform:scaleX(-1)}
+#blitz{position:absolute;inset:0;background:var(--acc);opacity:0;pointer-events:none;transition:opacity .5s}
+#blitz.an{opacity:.55;transition:none}
+#status{position:absolute;left:12px;top:12px;display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;background:rgba(0,0,0,.6);font-size:14px;font-weight:600}
+#punkt{width:10px;height:10px;border-radius:50%;background:var(--mute)}
+#status.scharf #punkt{background:var(--ok);animation:puls 1.6s infinite}
+#status.alarm{background:var(--acc)}
+#status.alarm #punkt{background:#fff}
+@keyframes puls{50%{opacity:.25}}
+#leer{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute)}
+#leer b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+#messung{margin:12px 2px 4px}
+#balken{position:relative;height:12px;background:var(--panel);border-radius:6px;overflow:hidden}
+#fuell{height:100%;width:0;background:var(--ink);border-radius:6px;transition:width .1s}
+#fuell.ueber{background:var(--acc)}
+#schwelle{position:absolute;top:-2px;bottom:-2px;width:3px;background:var(--acc)}
+#werte{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:4px}
+.knoepfe{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin:14px 0}
+button{font:inherit;font-weight:600;min-height:52px;border:0;border-radius:14px;background:var(--panel);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#start{background:var(--acc);color:#fff;font-size:18px}
+#start.laeuft{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.4}
+fieldset{border:0;margin:0;padding:14px;background:var(--panel);border-radius:16px;display:grid;gap:14px}
+legend{float:left;font-weight:700;margin-bottom:2px}
+label{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:15px}
+label output{color:var(--mute);font-variant-numeric:tabular-nums}
+input[type=range]{grid-column:1/-1;width:100%;height:44px;accent-color:var(--acc)}
+.hinweis{font-size:13px;color:var(--mute);margin:12px 2px 0}
+#fehler{display:none;margin:12px 0;padding:12px 14px;border-radius:14px;background:#3a1512;color:#ffd7d3;font-size:15px}
+h2{font-size:17px;margin:22px 2px 10px}
+#ereignisse{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+#ereignisse figure{flex:none;margin:0;width:132px;scroll-snap-align:start}
+#ereignisse img{width:132px;height:99px;object-fit:cover;border-radius:10px;display:block;background:#000}
+#ereignisse figcaption{font-size:13px;color:var(--mute);margin-top:4px}
+#keine{color:var(--mute);font-size:14px;margin:0 2px}
+@media(prefers-reduced-motion:reduce){#status.scharf #punkt{animation:none}#blitz,#fuell{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Bewegungsmelder</h1>
+    <span id="zahl">0 Alarme</span>
+  </header>
+
+  <div id="buehne">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="maske" width="80" height="60"></canvas>
+    <div id="blitz"></div>
+    <div id="status"><span id="punkt"></span><span id="statustext">Aus</span></div>
+    <div id="leer"><div><b>Kamera ist aus</b>Tippe auf Start. Safari fragt einmal nach der Kamera.</div></div>
+  </div>
+
+  <div id="messung">
+    <div id="balken"><div id="fuell"></div><div id="schwelle"></div></div>
+    <div id="werte"><span>Bewegung: <span id="jetzt">0,0</span> %</span><span>Alarm ab <span id="ab">2,0</span> %</span></div>
+  </div>
+
+  <div id="fehler" role="alert"></div>
+
+  <div class="knoepfe">
+    <button id="start" type="button">Start</button>
+    <button id="kamera" type="button" disabled>Kamera</button>
+    <button id="test" type="button">Ton</button>
+  </div>
+
+  <fieldset>
+    <legend>Einstellungen</legend>
+    <label>Empfindlichkeit <output id="o_empf"></output><input id="empf" type="range" min="1" max="100" step="1"></label>
+    <label>Alarm ab Fläche <output id="o_flaeche"></output><input id="flaeche" type="range" min="0.2" max="20" step="0.2"></label>
+    <label>Pause nach Alarm <output id="o_pause"></output><input id="pause" type="range" min="1" max="60" step="1"></label>
+    <label>Lautstärke <output id="o_laut"></output><input id="laut" type="range" min="0" max="100" step="5"></label>
+    <label>Anzahl Pieptöne <output id="o_toene"></output><input id="toene" type="range" min="1" max="10" step="1"></label>
+  </fieldset>
+
+  <p class="hinweis">Das Handy muss entsperrt und die Seite offen bleiben, sonst stoppt die Kamera. Der Bildschirm bleibt von selbst an. Am besten ans Ladekabel legen. Ist der Ton zu leise, Stummschalter und Lautstärke am iPhone prüfen.</p>
+
+  <h2>Letzte Alarme</h2>
+  <p id="keine">Noch keine Bewegung erkannt.</p>
+  <div id="ereignisse"></div>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const video = $('video'), maske = $('maske'), mctx = maske.getContext('2d');
+const W = 80, H = 60;
+const probe = document.createElement('canvas'); probe.width = W; probe.height = H;
+const pctx = probe.getContext('2d', { willReadFrequently: true });
+const foto = document.createElement('canvas'); foto.width = 264; foto.height = 198;
+const fctx = foto.getContext('2d');
+
+// Einstellungen (im Browser gemerkt)
+const standard = { empf: 60, flaeche: 2, pause: 5, laut: 80, toene: 3 };
+let cfg = { ...standard };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('bewegungsmelder') || '{}')); } catch (e) {}
+const fmt = n => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const anzeige = {
+  empf: v => v,
+  flaeche: v => fmt(+v) + ' %',
+  pause: v => v + ' s',
+  laut: v => v + ' %',
+  toene: v => v
+};
+for (const k of Object.keys(standard)) {
+  const el = $(k);
+  el.value = cfg[k];
+  $('o_' + k).textContent = anzeige[k](cfg[k]);
+  el.addEventListener('input', () => {
+    cfg[k] = +el.value;
+    $('o_' + k).textContent = anzeige[k](cfg[k]);
+    try { localStorage.setItem('bewegungsmelder', JSON.stringify(cfg)); } catch (e) {}
+    zeigeSchwelle();
+  });
+}
+function zeigeSchwelle() {
+  $('ab').textContent = fmt(cfg.flaeche);
+  $('schwelle').style.left = Math.min(100, cfg.flaeche / 25 * 100) + '%';
+}
+zeigeSchwelle();
+
+// Ton (Web Audio). audioSession 'playback' laesst den Ton auch bei Stummschalter durch (Safari 17+).
+let audio = null;
+function tonBereit() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  if (audio.state !== 'running') audio.resume();
+}
+function piep() {
+  if (!audio || cfg.laut === 0) return;
+  const t0 = audio.currentTime + 0.02;
+  for (let i = 0; i < cfg.toene; i++) {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'square';
+    o.frequency.value = i % 2 ? 1320 : 990;
+    const t = t0 + i * 0.28;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(cfg.laut / 100 * 0.6, t + 0.01);
+    g.gain.setValueAtTime(cfg.laut / 100 * 0.6, t + 0.17);
+    g.gain.linearRampToValueAtTime(0, t + 0.2);
+    o.connect(g).connect(audio.destination);
+    o.start(t); o.stop(t + 0.22);
+  }
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]); // nur Android
+}
+
+// Bildschirm anlassen
+let sperre = null;
+async function wachHalten() {
+  try { if ('wakeLock' in navigator && !sperre) { sperre = await navigator.wakeLock.request('screen'); sperre.addEventListener('release', () => { sperre = null; }); } } catch (e) {}
+}
+
+// Kamera
+let strom = null, vorne = false, laeuft = false, vorher = null, ruheBis = 0, letzte = 0, alarme = 0;
+function fehler(t) { const f = $('fehler'); f.textContent = t; f.style.display = t ? 'block' : 'none'; }
+function status(art, text) { $('status').className = art; $('statustext').textContent = text; }
+
+async function kameraAn() {
+  if (strom) strom.getTracks().forEach(t => t.stop());
+  strom = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: vorne ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+    audio: false
+  });
+  video.srcObject = strom;
+  await video.play();
+  const sp = vorne ? 'spiegel' : '';
+  video.className = sp; maske.className = sp;
+  vorher = null;
+  ruheBis = performance.now() + 1500; // Belichtung einpendeln lassen
+}
+
+async function start() {
+  fehler('');
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    fehler('Kamera nicht verfügbar. Die Seite muss in Safari über https:// geöffnet werden (nicht in Claude, nicht als lokale Datei).');
+    return;
+  }
+  tonBereit();
+  try { await kameraAn(); }
+  catch (e) {
+    fehler(e.name === 'NotAllowedError'
+      ? 'Kamerazugriff verweigert. Einstellungen > Apps > Safari > Kamera auf „Fragen“ oder „Erlauben“ stellen und neu laden.'
+      : 'Kamera konnte nicht starten: ' + e.message);
+    return;
+  }
+  laeuft = true;
+  $('leer').style.display = 'none';
+  $('start').textContent = 'Stopp'; $('start').classList.add('laeuft');
+  $('kamera').disabled = false;
+  status('scharf', 'Überwacht');
+  wachHalten();
+  requestAnimationFrame(schleife);
+}
+
+function stopp() {
+  laeuft = false;
+  if (strom) strom.getTracks().forEach(t => t.stop());
+  strom = null; video.srcObject = null;
+  mctx.clearRect(0, 0, W, H);
+  $('leer').style.display = '';
+  $('start').textContent = 'Start'; $('start').classList.remove('laeuft');
+  $('kamera').disabled = true;
+  status('', 'Aus');
+  $('fuell').style.width = '0'; $('jetzt').textContent = fmt(0);
+  if (sperre) { sperre.release(); sperre = null; }
+}
+
+// Bewegungserkennung: verkleinertes Graubild mit dem vorigen vergleichen (ca. 10 Bilder/s)
+function schleife(jetzt) {
+  if (!laeuft) return;
+  requestAnimationFrame(schleife);
+  if (jetzt - letzte < 100 || video.readyState < 2) return;
+  letzte = jetzt;
+
+  pctx.drawImage(video, 0, 0, W, H);
+  const d = pctx.getImageData(0, 0, W, H).data;
+  const grau = new Uint8Array(W * H);
+  for (let i = 0, j = 0; j < grau.length; i += 4, j++) grau[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+
+  const grenze = Math.round(70 - cfg.empf * 0.62); // Empfindlichkeit 100 -> 8 Graustufen, 1 -> 69
+  const bild = mctx.createImageData(W, H);
+  let n = 0;
+  if (vorher) {
+    for (let j = 0; j < grau.length; j++) {
+      if (Math.abs(grau[j] - vorher[j]) > grenze) {
+        n++;
+        const k = j * 4; bild.data[k] = 255; bild.data[k + 1] = 59; bild.data[k + 2] = 48; bild.data[k + 3] = 255;
+      }
+    }
+  }
+  vorher = grau;
+  mctx.putImageData(bild, 0, 0);
+
+  const proz = n / (W * H) * 100;
+  $('jetzt').textContent = fmt(proz);
+  $('fuell').style.width = Math.min(100, proz / 25 * 100) + '%';
+  $('fuell').classList.toggle('ueber', proz >= cfg.flaeche);
+
+  if (jetzt < ruheBis) return;
+  if (proz >= cfg.flaeche) alarm(proz);
+  else if ($('status').className === 'alarm') status('scharf', 'Überwacht');
+}
+
+function alarm(proz) {
+  ruheBis = performance.now() + cfg.pause * 1000;
+  alarme++;
+  $('zahl').textContent = alarme + (alarme === 1 ? ' Alarm' : ' Alarme');
+  status('alarm', 'Bewegung!');
+  const b = $('blitz'); b.classList.add('an'); setTimeout(() => b.classList.remove('an'), 150);
+  piep();
+  setTimeout(() => { if (laeuft && performance.now() >= ruheBis - 50) status('scharf', 'Überwacht'); }, cfg.pause * 1000);
+
+  // kleines Foto vom Moment
+  fctx.save();
+  if (vorne) { fctx.translate(foto.width, 0); fctx.scale(-1, 1); }
+  fctx.drawImage(video, 0, 0, foto.width, foto.height);
+  fctx.restore();
+  const fig = document.createElement('figure');
+  const img = document.createElement('img');
+  img.src = foto.toDataURL('image/jpeg', 0.7); img.alt = 'Bild beim Alarm';
+  const cap = document.createElement('figcaption');
+  cap.textContent = new Date().toLocaleTimeString('de-DE') + ' · ' + fmt(proz) + ' %';
+  fig.append(img, cap);
+  const liste = $('ereignisse');
+  liste.prepend(fig);
+  while (liste.children.length > 12) liste.lastChild.remove();
+  $('keine').style.display = 'none';
+}
+
+$('start').addEventListener('click', () => laeuft ? stopp() : start());
+$('kamera').addEventListener('click', async () => {
+  vorne = !vorne;
+  try { await kameraAn(); } catch (e) { fehler('Kamerawechsel fehlgeschlagen: ' + e.message); }
+});
+$('test').addEventListener('click', () => { tonBereit(); piep(); });
+
+// Nach dem Zurueckkehren in die Seite: Bildschirmsperre und ggf. Kamera neu holen
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !laeuft) return;
+  wachHalten();
+  tonBereit();
+  if (!strom || strom.getVideoTracks().every(t => t.readyState === 'ended')) {
+    try { await kameraAn(); } catch (e) { fehler('Kamera nach dem Zurückkehren nicht verfügbar: ' + e.message); }
+  }
+});
+}
+</script>
+</body>
+</html>
